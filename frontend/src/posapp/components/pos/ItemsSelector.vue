@@ -180,6 +180,60 @@
 										</v-card-actions>
 									</v-card>
 								</v-dialog>
+
+								<v-dialog v-model="show_stock_dialog" max-width="500px">
+									<v-card>
+										<v-card-title class="text-h6 pa-4 d-flex align-center">
+											<span>{{ __("Stock in Other Warehouses") }}</span>
+											<v-spacer></v-spacer>
+											<v-btn
+												icon="mdi-close"
+												variant="text"
+												density="compact"
+												@click="show_stock_dialog = false"
+											>
+											</v-btn>
+										</v-card-title>
+										<v-divider></v-divider>
+										<v-card-text class="pa-4">
+											<div v-if="loading_stock" class="text-center pa-4">
+												<v-progress-circular indeterminate color="primary"></v-progress-circular>
+											</div>
+											<div v-else>
+												<div class="mb-4 text-subtitle-1 font-weight-bold text-center">
+													{{ stock_dialog_item_name }}
+												</div>
+												<v-table density="compact">
+													<thead>
+														<tr>
+															<th class="text-left">{{ __("Warehouse") }}</th>
+															<th class="text-right">{{ __("Available Qty") }}</th>
+														</tr>
+													</thead>
+													<tbody>
+														<tr v-for="row in stock_details" :key="row.warehouse">
+															<td>{{ row.warehouse }}</td>
+															<td class="text-right">
+																{{ format_number(row.actual_qty, hide_qty_decimals ? 0 : 4) }}
+															</td>
+														</tr>
+														<tr v-if="stock_details.length === 0">
+															<td colspan="2" class="text-center pa-4 text-grey">
+																{{ __("No stock available in other warehouses") }}
+															</td>
+														</tr>
+													</tbody>
+												</v-table>
+											</div>
+										</v-card-text>
+										<v-card-actions class="pa-4 pt-0">
+											<v-spacer></v-spacer>
+											<v-btn color="primary" variant="tonal" @click="show_stock_dialog = false">
+												{{ __("Close") }}
+											</v-btn>
+										</v-card-actions>
+									</v-card>
+								</v-dialog>
 							</div>
 						</v-col>
 					</v-row>
@@ -271,7 +325,7 @@
 													</span>
 												</div>
 											</div>
-											<div class="card-item-stock">
+											<div class="card-item-stock" @click.stop="showStockInOtherWarehouses(item, $event)" style="cursor: pointer; z-index: 10">
 												<v-icon size="small" class="stock-icon"
 													>mdi-package-variant</v-icon
 												>
@@ -345,6 +399,8 @@
 									<span
 										class="golden--text"
 										:class="{ 'negative-number': isNegative(item.actual_qty) }"
+										@click.stop="showStockInOtherWarehouses(item, $event)"
+                                        style="cursor: pointer"
 										>{{ format_number(item.actual_qty, hide_qty_decimals ? 0 : 4) }}</span
 									>
 								</template>
@@ -534,6 +590,11 @@ export default {
 		search_from_scanner: false,
 		currentPage: 0,
 		isOverflowing: false,
+		// Stock in other warehouses
+		show_stock_dialog: false,
+		loading_stock: false,
+		stock_details: [],
+		stock_dialog_item_name: "",
 	}),
 
 	watch: {
@@ -726,6 +787,31 @@ export default {
 	},
 
 	methods: {
+		async showStockInOtherWarehouses(item, event) {
+			if (event) event.stopPropagation();
+
+			this.stock_dialog_item_name = item.item_name;
+			this.stock_details = [];
+			this.loading_stock = true;
+			this.show_stock_dialog = true;
+
+			try {
+				const r = await frappe.call({
+					method: "posawesome.posawesome.api.items.get_stock_in_all_warehouses",
+					args: {
+						item_code: item.item_code,
+						company: this.pos_profile.company,
+					},
+				});
+				if (r.message) {
+					this.stock_details = r.message;
+				}
+			} catch (e) {
+				console.error("Failed to fetch stock in other warehouses", e);
+			} finally {
+				this.loading_stock = false;
+			}
+		},
 		// Performance optimization: Memoized search function
 		memoizedSearch(searchTerm, itemGroup) {
 			const cacheKey = `${searchTerm || ""}_${itemGroup || "ALL"}`;

@@ -1026,3 +1026,25 @@ def get_price_for_uom(item_code, price_list, uom):
         "price_list_rate",
     )
     return price
+
+@frappe.whitelist()
+def get_stock_in_all_warehouses(item_code, company):
+	"""Fetch available stock for an item across all warehouses in a company."""
+	return frappe.db.sql(
+		"""
+		SELECT
+			b.warehouse, b.actual_qty
+		FROM
+			`tabBin` b
+		JOIN
+			`tabWarehouse` w ON b.warehouse = w.name
+		WHERE
+			b.item_code = %s
+			AND w.company = %s
+			AND b.actual_qty > 0
+		ORDER BY
+			b.actual_qty DESC
+		""",
+		(item_code, company),
+		as_dict=True,
+	)
